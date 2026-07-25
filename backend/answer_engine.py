@@ -3,14 +3,16 @@ import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from typing import Dict, Any
-from dotenv import load_dotenv
 from groq import Groq
-
+# file_handler loads backend/.env (cwd-independent) and exposes the key
+from backend.utils.file_handler import GROQ_API_KEY
 from backend.retriever import retrieve, format_sources
 
-load_dotenv()
+if not GROQ_API_KEY:
+    raise RuntimeError(
+        "GROQ_API_KEY is not set. Add it to backend/.env before starting the API."
+    )
 
-GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 _client = Groq(api_key=GROQ_API_KEY)
 MODEL = "llama-3.1-8b-instant"
 

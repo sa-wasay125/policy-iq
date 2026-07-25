@@ -3,20 +3,40 @@ import shutil
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+# ──────────────────────────────────────────────
+# PROJECT ROOT + ENV (cwd-independent)
+# ──────────────────────────────────────────────
+# This file lives at <root>/backend/utils/file_handler.py, so the project
+# root is two directories up. Resolving everything against this means the app
+# works no matter which directory uvicorn/streamlit is launched from.
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+ENV_PATH = PROJECT_ROOT / "backend" / ".env"
 
-# Paths
-UPLOAD_DIR = os.getenv("UPLOAD_DIR", "data/uploads")
-FAISS_INDEX_DIR = os.getenv("FAISS_INDEX_DIR", "data/faiss_index")
+# Load backend/.env explicitly. A bare load_dotenv() searches from the current
+# working directory upward and silently misses backend/.env when the server is
+# started from the repo root.
+load_dotenv(ENV_PATH)
+
+
+def _abs_path(value: str) -> str:
+    """Resolve a path from .env to an absolute path under PROJECT_ROOT."""
+    p = Path(value)
+    return str(p if p.is_absolute() else PROJECT_ROOT / p)
+
+
+# Paths (always absolute)
+UPLOAD_DIR = _abs_path(os.getenv("UPLOAD_DIR", "data/uploads"))
+FAISS_INDEX_DIR = _abs_path(os.getenv("FAISS_INDEX_DIR", "data/faiss_index"))
 
 # RAG settings
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", 500))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 50))
 TOP_K = int(os.getenv("TOP_K", 5))
-CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.75))
+CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.35))
 
-# API key
+# API keys
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 
 def ensure_dirs():

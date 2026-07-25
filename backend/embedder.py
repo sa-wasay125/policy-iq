@@ -1,4 +1,7 @@
 import os
+import sys
+sys.path.append(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+
 import pickle
 import time
 from typing import List, Dict, Any, Tuple
@@ -9,15 +12,13 @@ from sentence_transformers import SentenceTransformer
 import faiss
 import numpy as np
 from tqdm import tqdm
-from dotenv import load_dotenv
 
 # ──────────────────────────────────────────────
-# LOAD ENV VARIABLES
+# CONFIG — absolute paths, cwd-independent (loads backend/.env)
 # ──────────────────────────────────────────────
-load_dotenv()
+from backend.utils.file_handler import FAISS_INDEX_DIR, TOP_K
+
 _model = SentenceTransformer("all-MiniLM-L6-v2")
-FAISS_INDEX_DIR = os.getenv("FAISS_INDEX_DIR", "data/faiss_index")
-TOP_K = int(os.getenv("TOP_K", 5))
 
 
 
