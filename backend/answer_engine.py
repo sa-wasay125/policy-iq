@@ -4,8 +4,8 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from typing import Dict, Any
 from groq import Groq
-# file_handler loads backend/.env (cwd-independent) and exposes the key
-from backend.utils.file_handler import GROQ_API_KEY
+# file_handler loads backend/.env (cwd-independent) and exposes key + model
+from backend.utils.file_handler import GROQ_API_KEY, GROQ_MODEL
 from backend.retriever import retrieve, format_sources
 
 if not GROQ_API_KEY:
@@ -14,7 +14,7 @@ if not GROQ_API_KEY:
     )
 
 _client = Groq(api_key=GROQ_API_KEY)
-MODEL = "llama-3.1-8b-instant"
+MODEL = GROQ_MODEL
 
 SYSTEM_PROMPT = """You are PolicyIQ, an AI assistant that answers questions strictly based on insurance policy documents.
 
@@ -128,7 +128,7 @@ if __name__ == "__main__":
     ]
 
     print("=" * 65)
-    print("DAY 5 — ANSWER ENGINE TEST")
+    print("DAY 5 - ANSWER ENGINE TEST")
     print("=" * 65)
 
     for query in test_queries:
@@ -150,5 +150,5 @@ if __name__ == "__main__":
             print(f"  ERROR      : {result['error']}")
 
     print("\n" + "=" * 65)
-    print("[✔] Day 5 answer engine working correctly")
+    print("[OK] Day 5 answer engine working correctly")
     print("=" * 65)

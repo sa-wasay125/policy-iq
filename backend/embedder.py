@@ -40,7 +40,7 @@ def embed_chunks(chunks: List[Dict[str, Any]]) -> Tuple[np.ndarray, List[Dict]]:
     embeddings = []
     metadata = []
 
-    print(f"[✔] Embedding {len(chunks)} chunks...")
+    print(f"[OK] Embedding {len(chunks)} chunks...")
 
     for chunk in tqdm(chunks):
         try:
@@ -61,10 +61,10 @@ def embed_chunks(chunks: List[Dict[str, Any]]) -> Tuple[np.ndarray, List[Dict]]:
             print(f"[!] Chunk {chunk['chunk_index']} failed: {e}")
 
     if len(embeddings) == 0:
-        raise ValueError("❌ No embeddings created. Check API key or model.")
+        raise ValueError("No embeddings created. Check API key or model.")
 
     embeddings_array = np.array(embeddings, dtype=np.float32)
-    print(f"[✔] Embeddings shape: {embeddings_array.shape}")
+    print(f"[OK] Embeddings shape: {embeddings_array.shape}")
 
     return embeddings_array, metadata
 
@@ -75,7 +75,7 @@ def embed_chunks(chunks: List[Dict[str, Any]]) -> Tuple[np.ndarray, List[Dict]]:
 def build_faiss_index(embeddings: np.ndarray):
 
     if embeddings.size == 0:
-        raise ValueError("❌ Empty embeddings")
+        raise ValueError("Empty embeddings")
 
     dimension = embeddings.shape[1]
 
@@ -84,7 +84,7 @@ def build_faiss_index(embeddings: np.ndarray):
     index = faiss.IndexFlatIP(dimension)
     index.add(embeddings)
 
-    print(f"[✔] FAISS index built ({index.ntotal} vectors)")
+    print(f"[OK] FAISS index built ({index.ntotal} vectors)")
 
     return index
 
@@ -100,7 +100,7 @@ def save_index(index, metadata):
     with open(METADATA_FILE, "wb") as f:
         pickle.dump(metadata, f)
 
-    print("[✔] Index + metadata saved")
+    print("[OK] Index + metadata saved")
 
 
 # ──────────────────────────────────────────────
@@ -147,7 +147,7 @@ def process_and_index(chunks):
     index = build_faiss_index(embeddings)
     save_index(index, metadata)
 
-    print("\n[✔] DONE — Ready for queries")
+    print("\n[OK] DONE - Ready for queries")
 
 
 # ──────────────────────────────────────────────
@@ -158,13 +158,13 @@ if __name__ == "__main__":
 
     TEST_PDF = "docs/sample_policy.pdf"
 
-    print("\nSTEP 1 — PDF Processing")
+    print("\nSTEP 1 - PDF Processing")
     chunks = process_pdf(TEST_PDF)
 
-    print("\nSTEP 2 — Embedding")
+    print("\nSTEP 2 - Embedding")
     process_and_index(chunks)
 
-    print("\nSTEP 3 — Search Test")
+    print("\nSTEP 3 - Search Test")
 
     index, metadata = load_index()
 

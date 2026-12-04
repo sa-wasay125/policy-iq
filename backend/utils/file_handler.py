@@ -17,6 +17,18 @@ ENV_PATH = PROJECT_ROOT / "backend" / ".env"
 # started from the repo root.
 load_dotenv(ENV_PATH)
 
+# Some conda-on-Windows activations set SSL_CERT_FILE to a path that does not
+# exist in this environment, which makes httpx (used by the Groq client) fail
+# with FileNotFoundError at client init. If the configured cert bundle is
+# missing, fall back to certifi's bundle so TLS keeps working.
+_ssl_cert = os.environ.get("SSL_CERT_FILE")
+if _ssl_cert and not os.path.exists(_ssl_cert):
+    try:
+        import certifi
+        os.environ["SSL_CERT_FILE"] = certifi.where()
+    except Exception:
+        os.environ.pop("SSL_CERT_FILE", None)
+
 
 def _abs_path(value: str) -> str:
     """Resolve a path from .env to an absolute path under PROJECT_ROOT."""
@@ -38,6 +50,10 @@ CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.35))
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
+# LLM model id (Groq). Configurable so a provider lineup change needs no code
+# edit — just update GROQ_MODEL in backend/.env.
+GROQ_MODEL = os.getenv("GROQ_MODEL", "qwen/qwen3.8-27b")
+
 
 def ensure_dirs():
     """Create required directories if they don't exist."""
@@ -57,7 +73,7 @@ def save_uploaded_file(file_bytes: bytes, filename: str) -> str:
     with open(save_path, "wb") as f:
         f.write(file_bytes)
 
-    print(f"[✔] File saved: {save_path}")
+    print(f"[OK] File saved: {save_path}")
     return save_path
 
 
@@ -73,9 +89,9 @@ def file_exists(filename: str) -> bool:
 
 if __name__ == "__main__":
     ensure_dirs()
-    print(f"[✔] Upload dir     : {UPLOAD_DIR}")
-    print(f"[✔] FAISS index dir: {FAISS_INDEX_DIR}")
-    print(f"[✔] Chunk size     : {CHUNK_SIZE}")
-    print(f"[✔] Top-K          : {TOP_K}")
-    print(f"[✔] Confidence     : {CONFIDENCE_THRESHOLD}")
-    print(f"[✔] API key loaded : {'Yes' if GOOGLE_API_KEY else 'NO — CHECK .env'}")
+    print(f"[OK] Upload dir     : {UPLOAD_DIR}")
+    print(f"[OK] FAISS index dir: {FAISS_INDEX_DIR}")
+    print(f"[OK] Chunk size     : {CHUNK_SIZE}")
+    print(f"[OK] Top-K          : {TOP_K}")
+    print(f"[OK] Confidence     : {CONFIDENCE_THRESHOLD}")
+    print(f"[OK] API key loaded : {'Yes' if GOOGLE_API_KEY else 'NO - CHECK .env'}")

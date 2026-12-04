@@ -35,7 +35,7 @@ def get_index():
     global _index, _metadata
 
     if _index is None or _metadata is None:
-        print("[✔] Loading FAISS index into memory...")
+        print("[OK] Loading FAISS index into memory...")
         _index, _metadata = load_index()
 
     return _index, _metadata
@@ -48,7 +48,7 @@ def reload_index():
     """
     global _index, _metadata
     _index, _metadata = load_index()
-    print("[✔] FAISS index reloaded")
+    print("[OK] FAISS index reloaded")
 
 
 # ──────────────────────────────────────────────
@@ -242,5 +242,5 @@ if __name__ == "__main__":
             print(f"  Top score: {result['top_score']:.4f}")
 
     print("\n" + "=" * 65)
-    print("[✔] Day 4 retriever working correctly")
+    print("[OK] Day 4 retriever working correctly")
     print("=" * 65)

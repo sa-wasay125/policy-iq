@@ -51,13 +51,13 @@ def load_pdf(file_path: str) -> List[Dict[str, Any]]:
     reader = PdfReader(str(path))
     pages = []
 
-    print(f"[✔] Loading PDF: {path.name} ({len(reader.pages)} pages)")
+    print(f"[OK] Loading PDF: {path.name} ({len(reader.pages)} pages)")
 
     for i, page in enumerate(reader.pages):
         raw_text = page.extract_text()
 
         if not raw_text or not raw_text.strip():
-            print(f"    [!] Page {i + 1} is empty or unreadable — skipping")
+            print(f"    [!] Page {i + 1} is empty or unreadable - skipping")
             continue
 
         cleaned = clean_text(raw_text)
@@ -68,7 +68,7 @@ def load_pdf(file_path: str) -> List[Dict[str, Any]]:
             "source": path.name
         })
 
-    print(f"[✔] Extracted {len(pages)} non-empty pages")
+    print(f"[OK] Extracted {len(pages)} non-empty pages")
     return pages
 
 
@@ -149,7 +149,7 @@ def chunk_documents(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
             global_chunk_index += 1
 
-    print(f"[✔] Total chunks created: {len(all_chunks)}")
+    print(f"[OK] Total chunks created: {len(all_chunks)}")
     return all_chunks
 
 
@@ -199,4 +199,4 @@ if __name__ == "__main__":
         print(f"  Text length: {len(chunk['text'])} chars")
         print(f"  Preview    : {chunk['text'][:120]}...")
 
-    print("\n[✔] Day 2 pipeline working correctly")
+    print("\n[OK] Day 2 pipeline working correctly")
