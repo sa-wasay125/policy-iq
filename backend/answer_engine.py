@@ -1,3 +1,20 @@
+"""
+answer_engine.py
+----------------
+Answer-generation stage of the RAG pipeline, with a two-layer
+hallucination gate:
+
+  Layer 1 — retrieval gate: if no chunk scores at or above
+            CONFIDENCE_THRESHOLD, the LLM is never called and a fixed
+            "not found" answer is returned.
+  Layer 2 — LLM self-check: the prompt forces the model to answer only from
+            the supplied context and to reply with an exact "not found"
+            sentence otherwise; that reply is detected and the answer is
+            marked found=False with no sources attached.
+
+The LLM is served by Groq; the model id comes from GROQ_MODEL.
+"""
+
 import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -35,6 +52,12 @@ ANSWER:"""
 
 
 def _is_not_found_response(answer: str) -> bool:
+    """
+    Layer-2 gate: detect when the LLM declined to answer from the context.
+
+    Matches the exact refusal sentence from the prompt plus common
+    paraphrases, case-insensitively.
+    """
     phrases = [
         "not found in the document",
         "not mentioned in the document",
@@ -49,7 +72,14 @@ def _is_not_found_response(answer: str) -> bool:
 
 
 def generate_answer(query: str) -> Dict[str, Any]:
+    """
+    Answer `query` strictly from the indexed document.
 
+    Returns a dict with keys: question, answer, found, confidence_pct
+    (best retrieval score as a percentage), sources (page/excerpt list,
+    empty when not found), error (LLM error string or None) and reason
+    (why found is False, if it is).
+    """
     # Step 1 — Retrieve
     retrieval = retrieve(query)
 
@@ -128,7 +158,7 @@ if __name__ == "__main__":
     ]
 
     print("=" * 65)
-    print("DAY 5 - ANSWER ENGINE TEST")
+    print("ANSWER ENGINE TEST")
     print("=" * 65)
 
     for query in test_queries:
@@ -150,5 +180,5 @@ if __name__ == "__main__":
             print(f"  ERROR      : {result['error']}")
 
     print("\n" + "=" * 65)
-    print("[OK] Day 5 answer engine working correctly")
+    print("[OK] Answer engine working correctly")
     print("=" * 65)

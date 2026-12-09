@@ -165,6 +165,7 @@ def _build_context(results: List[Dict[str, Any]]) -> str:
 # ──────────────────────────────────────────────
 
 def _empty_result(query: str, reason: str = "") -> Dict[str, Any]:
+    """Build a retrieve()-shaped result for the "nothing usable found" case."""
     return {
         "query": query,
         "found": False,
@@ -242,5 +243,5 @@ if __name__ == "__main__":
             print(f"  Top score: {result['top_score']:.4f}")
 
     print("\n" + "=" * 65)
-    print("[OK] Day 4 retriever working correctly")
+    print("[OK] Retriever working correctly")
     print("=" * 65)

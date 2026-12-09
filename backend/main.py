@@ -1,19 +1,23 @@
 """
 main.py
 -------
-Day 6 — FastAPI Backend
+PolicyIQ FastAPI backend.
 
 Endpoints:
-  POST /upload  → Upload PDF, process, embed, index
-  POST /query   → Ask question, get grounded answer
   GET  /health  → Health check
+  POST /upload  → Upload PDF, process, embed, index (replaces previous doc)
+  POST /query   → Ask question, get grounded answer with sources
+
+Run from the project root:
+    python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+Interactive docs: http://127.0.0.1:8000/docs
 """
 
 import os
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-# The backend modules print status lines containing unicode (e.g. "[✔]").
+# Some log lines (and PDF-derived text) contain non-ASCII characters.
 # On Windows the default console encoding is cp1252, which raises
 # UnicodeEncodeError when those lines are printed during a request. Force
 # UTF-8 on stdout/stderr so logging never crashes an endpoint.
@@ -26,7 +30,6 @@ for _stream in (sys.stdout, sys.stderr):
 from fastapi import FastAPI, File, UploadFile, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from dotenv import load_dotenv
 
 from backend.rag_pipeline import process_pdf
 from backend.embedder import process_and_index
@@ -39,7 +42,7 @@ from backend.utils.file_handler import (
     FAISS_INDEX_DIR
 )
 
-load_dotenv()
+# Config (.env, paths, keys) is loaded by backend.utils.file_handler on import.
 
 # ──────────────────────────────────────────────
 # APP SETUP

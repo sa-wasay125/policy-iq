@@ -1,5 +1,19 @@
+"""
+file_handler.py
+---------------
+Single configuration authority for PolicyIQ.
+
+Every other module imports its settings from here, so this file:
+  - resolves PROJECT_ROOT and loads backend/.env explicitly (cwd-independent)
+  - exposes absolute UPLOAD_DIR / FAISS_INDEX_DIR paths
+  - exposes RAG settings (chunk size/overlap, TOP_K, CONFIDENCE_THRESHOLD)
+  - exposes GROQ_API_KEY and GROQ_MODEL
+  - repairs a broken SSL_CERT_FILE (conda-on-Windows quirk) before any
+    HTTPS client is created
+  - provides small helpers for saving uploaded files
+"""
+
 import os
-import shutil
 from pathlib import Path
 from dotenv import load_dotenv
 
@@ -46,8 +60,7 @@ CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 50))
 TOP_K = int(os.getenv("TOP_K", 5))
 CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.35))
 
-# API keys
-GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY")
+# API key (secret — lives only in backend/.env, never in git)
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
 
 # LLM model id (Groq). Configurable so a provider lineup change needs no code
@@ -64,7 +77,11 @@ def ensure_dirs():
 def save_uploaded_file(file_bytes: bytes, filename: str) -> str:
     """
     Save raw bytes of an uploaded file to the uploads directory.
-    Returns the full path where the file was saved.
+
+    The filename is reduced to its basename so a crafted name such as
+    "../../evil.pdf" cannot escape UPLOAD_DIR.
+
+    Returns the absolute path where the file was saved.
     """
     ensure_dirs()
     safe_name = Path(filename).name
@@ -94,4 +111,5 @@ if __name__ == "__main__":
     print(f"[OK] Chunk size     : {CHUNK_SIZE}")
     print(f"[OK] Top-K          : {TOP_K}")
     print(f"[OK] Confidence     : {CONFIDENCE_THRESHOLD}")
-    print(f"[OK] API key loaded : {'Yes' if GOOGLE_API_KEY else 'NO - CHECK .env'}")
+    print(f"[OK] Groq model     : {GROQ_MODEL}")
+    print(f"[OK] Groq key loaded: {'Yes' if GROQ_API_KEY else 'NO - CHECK backend/.env'}")

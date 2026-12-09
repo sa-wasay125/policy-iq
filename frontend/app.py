@@ -1,7 +1,7 @@
 """
 app.py
 ------
-Day 8 — Streamlit UI for PolicyIQ
+Streamlit UI for PolicyIQ
 
 A thin client over the FastAPI backend:
   - Sidebar : upload a policy PDF (POST /upload) + live API health
@@ -33,6 +33,7 @@ st.set_page_config(
 # API HELPERS
 # ──────────────────────────────────────────────
 def api_url() -> str:
+    """Base URL of the backend (editable in the sidebar), without trailing slash."""
     return st.session_state.get("api_url", DEFAULT_API_URL).rstrip("/")
 
 
@@ -90,6 +91,7 @@ def _extract_detail(response) -> str:
 # RENDERING
 # ──────────────────────────────────────────────
 def confidence_color(pct: int) -> str:
+    """Traffic-light emoji for a retrieval-confidence percentage."""
     if pct >= 70:
         return "🟢"
     if pct >= 45:
@@ -168,7 +170,7 @@ with st.sidebar:
     else:
         st.error("API not reachable", icon="🚫")
         st.caption(f"Expected at `{api_url()}`. Start it with:")
-        st.code("uvicorn backend.main:app --reload", language="bash")
+        st.code("python -m uvicorn backend.main:app --host 127.0.0.1 --port 8000", language="bash")
 
     with st.expander("⚙️ API settings"):
         new_url = st.text_input("API base URL", value=st.session_state.api_url)

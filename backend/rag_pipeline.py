@@ -1,13 +1,13 @@
 """
 rag_pipeline.py
 ---------------
-Handles:
+Ingestion stage of the RAG pipeline:
   - PDF loading (page by page with PyPDF)
   - Text cleaning
   - Chunking with metadata (page number, chunk index, source filename)
 
-Day 2 scope: load_pdf() and chunk_documents() only.
-Embeddings and FAISS will be added Day 3.
+Page numbers are attached to every chunk here so that answers can later
+cite the exact page a passage came from.
 """
 
 import os
@@ -159,11 +159,10 @@ def chunk_documents(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
 
 def process_pdf(file_path: str) -> List[Dict[str, Any]]:
     """
-    Full Day-2 pipeline:
-    PDF file → pages → chunks with metadata
+    Ingestion entry point: PDF file -> cleaned pages -> chunks with metadata.
 
-    This function will be called by main.py on /upload.
-    Day 3 will extend this to also generate embeddings + store in FAISS.
+    Called by main.py on /upload; the returned chunks are then passed to
+    embedder.process_and_index().
     """
     pages = load_pdf(file_path)
     chunks = chunk_documents(pages)
@@ -199,4 +198,4 @@ if __name__ == "__main__":
         print(f"  Text length: {len(chunk['text'])} chars")
         print(f"  Preview    : {chunk['text'][:120]}...")
 
-    print("\n[OK] Day 2 pipeline working correctly")
+    print("\n[OK] Ingestion pipeline working correctly")
