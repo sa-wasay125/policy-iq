@@ -55,34 +55,9 @@ Insurance policies are long, dense and full of definitions that change the meani
 
 PolicyIQ is a retrieval-augmented generation (RAG) pipeline with **two independent gates** between a question and an answer.
 
-```mermaid
-flowchart LR
-    subgraph ingest["Ingestion · POST /upload"]
-        direction TB
-        A["Policy PDF"] --> B["PyPDF<br/>text per page"]
-        B --> C["Clean + chunk<br/>500 chars, 50 overlap<br/>page number kept"]
-        C --> D["all-MiniLM-L6-v2<br/>384-dim, local"]
-        D --> E[("FAISS index<br/>+ metadata")]
-    end
-
-    subgraph answer["Answering · POST /query"]
-        direction TB
-        Q["Question"] --> R["Embed + top-5<br/>cosine search"]
-        R --> G1{"Gate 1<br/>best match ≥ 35%?"}
-        G1 -- "no" --> X["Not stated in<br/>this document"]
-        G1 -- "yes" --> L["Groq LLM<br/>context-only prompt"]
-        L --> G2{"Gate 2<br/>model declined?"}
-        G2 -- "yes" --> X
-        G2 -- "no" --> OK["Answer + pages<br/>+ passages + score"]
-    end
-
-    E -.-> R
-
-    style G1 fill:#E3EDE8,stroke:#1F5C4A,color:#1C232B
-    style G2 fill:#E3EDE8,stroke:#1F5C4A,color:#1C232B
-    style X fill:#F5E6E1,stroke:#9A3A2C,color:#1C232B
-    style OK fill:#FFFDF9,stroke:#1F5C4A,color:#1C232B
-```
+<p align="center">
+  <img src="docs/architecture.png" alt="PolicyIQ architecture: ingestion pipeline and two-gate answering pipeline" width="100%">
+</p>
 
 | | Gate | What it catches |
 |---|---|---|
