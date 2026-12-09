@@ -3,8 +3,10 @@ embedder.py
 -----------
 Embedding + vector-store stage of the RAG pipeline.
 
-  - Embeds text locally with sentence-transformers all-MiniLM-L6-v2
-    (384-dim, no API key, ~90 MB download on first run, offline after)
+  - Embeds text locally with a sentence-transformers model
+    (default BAAI/bge-base-en-v1.5: 768-dim, no API key, ~440 MB download
+    on first run, offline after). BGE models expect an instruction prefix
+    on queries (not on passages); that is applied automatically.
   - Builds a FAISS IndexFlatIP over L2-normalised vectors, so the inner
     product equals cosine similarity and scores fall in [-1, 1]
   - Persists the index (index.faiss) and chunk metadata (metadata.pkl)
@@ -20,15 +22,20 @@ from typing import List, Dict, Any, Tuple
 from sentence_transformers import SentenceTransformer
 import faiss
 import numpy as np
-from tqdm import tqdm
 
 # ──────────────────────────────────────────────
 # CONFIG — absolute paths, cwd-independent (loads backend/.env)
 # ──────────────────────────────────────────────
-from backend.utils.file_handler import FAISS_INDEX_DIR, TOP_K
+from backend.utils.file_handler import FAISS_INDEX_DIR, TOP_K, EMBEDDING_MODEL
 
 # Loaded once at import; shared by indexing and query-time search.
-_model = SentenceTransformer("all-MiniLM-L6-v2")
+_model = SentenceTransformer(EMBEDDING_MODEL)
+
+# BGE retrieval models are trained with this instruction on the query side.
+QUERY_PREFIX = (
+    "Represent this sentence for searching relevant passages: "
+    if "bge" in EMBEDDING_MODEL.lower() else ""
+)
 
 INDEX_FILE = os.path.join(FAISS_INDEX_DIR, "index.faiss")
 METADATA_FILE = os.path.join(FAISS_INDEX_DIR, "metadata.pkl")
@@ -37,8 +44,10 @@ METADATA_FILE = os.path.join(FAISS_INDEX_DIR, "metadata.pkl")
 # ──────────────────────────────────────────────
 # EMBED SINGLE TEXT
 # ──────────────────────────────────────────────
-def embed_text(text: str) -> List[float]:
-    """Embed one string into a unit-length 384-dim vector."""
+def embed_text(text: str, is_query: bool = False) -> List[float]:
+    """Embed one string into a unit-length vector (queries get QUERY_PREFIX)."""
+    if is_query:
+        text = QUERY_PREFIX + text
     return _model.encode(text, normalize_embeddings=True).tolist()
 
 
@@ -47,41 +56,35 @@ def embed_text(text: str) -> List[float]:
 # ──────────────────────────────────────────────
 def embed_chunks(chunks: List[Dict[str, Any]]) -> Tuple[np.ndarray, List[Dict]]:
     """
-    Embed every chunk and collect its metadata.
+    Embed every chunk (in batches) and collect its metadata.
 
     Returns (embeddings, metadata) where row i of the float32 embeddings
-    array corresponds to metadata[i]. A chunk that fails to embed is
-    skipped (and logged) rather than aborting the whole document.
+    array corresponds to metadata[i].
     """
-    embeddings = []
-    metadata = []
+    if not chunks:
+        raise ValueError("No chunks to embed. Check the document text.")
 
-    print(f"[OK] Embedding {len(chunks)} chunks...")
+    print(f"[OK] Embedding {len(chunks)} chunks with {EMBEDDING_MODEL}...")
+    embeddings = _model.encode(
+        [c["text"] for c in chunks],
+        normalize_embeddings=True,
+        batch_size=32,
+        show_progress_bar=True,
+    ).astype(np.float32)
 
-    for chunk in tqdm(chunks):
-        try:
-            vector = embed_text(chunk["text"])
-            embeddings.append(vector)
+    metadata = [
+        {
+            "text": c["text"],
+            "source": c["source"],
+            "page_number": c["page_number"],
+            "chunk_index": c["chunk_index"],
+            "chunk_on_page": c["chunk_on_page"],
+        }
+        for c in chunks
+    ]
 
-            metadata.append({
-                "text": chunk["text"],
-                "source": chunk["source"],
-                "page_number": chunk["page_number"],
-                "chunk_index": chunk["chunk_index"],
-                "chunk_on_page": chunk["chunk_on_page"]
-            })
-
-
-        except Exception as e:
-            print(f"[!] Chunk {chunk['chunk_index']} failed: {e}")
-
-    if len(embeddings) == 0:
-        raise ValueError("No embeddings created. Check the document text and embedding model.")
-
-    embeddings_array = np.array(embeddings, dtype=np.float32)
-    print(f"[OK] Embeddings shape: {embeddings_array.shape}")
-
-    return embeddings_array, metadata
+    print(f"[OK] Embeddings shape: {embeddings.shape}")
+    return embeddings, metadata
 
 
 # ──────────────────────────────────────────────
@@ -152,8 +155,15 @@ def search_index(query: str, index, metadata, top_k=TOP_K):
     Each result is a copy of the chunk's metadata plus a "score" key
     (cosine similarity, higher is better), ordered best-first.
     """
-    query_vector = embed_text(query)
+    query_vector = embed_text(query, is_query=True)
     query_array = np.array([query_vector], dtype=np.float32)
+
+    if query_array.shape[1] != index.d:
+        raise RuntimeError(
+            f"The saved index was built with a different embedding model "
+            f"({index.d}-dim, current model is {query_array.shape[1]}-dim). "
+            f"Please upload the PDF again to rebuild it."
+        )
 
     faiss.normalize_L2(query_array)
 

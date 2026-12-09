@@ -1,7 +1,7 @@
 """
 tests/test_integration.py
 -------------------------
-Day 9 — Integration & edge-case tests for the PolicyIQ API.
+Integration & edge-case tests for the PolicyIQ API.
 
 Runs the real FastAPI app in-process via TestClient, exercising the full
 RAG pipeline (PDF -> chunks -> embeddings -> FAISS -> retrieve -> LLM) plus
@@ -173,6 +173,27 @@ def test_query_grounded_retrieval(client, indexed):
     assert body["sources"], "grounded answer must cite sources"
     assert all("page" in s and "relevance_pct" in s for s in body["sources"])
     assert len(body["answer"]) > 0
+
+
+def test_query_broad_question_is_answered(client, indexed):
+    """Broad questions must be answered (via query expansion), not refused."""
+    r = client.post("/query", json={"question": "What are the main exclusions?"})
+    assert r.status_code == 200
+    body = r.json()
+    assert body["confidence_pct"] >= THRESHOLD_PCT
+
+    if body.get("error"):
+        pytest.skip(f"LLM unavailable, retrieval verified only: {body['error']}")
+
+    assert body["found"] is True
+    assert body["sources"], "broad answer must cite sources"
+    assert len(body["answer"]) > 100
+
+
+def test_health_reports_threshold(client):
+    body = client.get("/health").json()
+    assert body["confidence_threshold"] == CONFIDENCE_THRESHOLD
+    assert body["embedding_model"]
 
 
 def test_query_response_schema(client, indexed):

@@ -5,6 +5,7 @@ Handles:
   - Taking a user query
   - Searching FAISS for top K relevant chunks
   - Filtering by confidence threshold
+  - Widening context for broad questions (multi-query merge)
   - Formatting context for LLM consumption
   - Returning structured results with source attribution
 """
@@ -15,7 +16,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from typing import List, Dict, Any, Tuple
 from backend.embedder import search_index, load_index
-from backend.utils.file_handler import CONFIDENCE_THRESHOLD, TOP_K
+from backend.utils.file_handler import CONFIDENCE_THRESHOLD, TOP_K, MAX_CONTEXT_CHUNKS
 
 
 # ──────────────────────────────────────────────
@@ -85,11 +86,16 @@ def retrieve(
 
     try:
         index, metadata = get_index()
-    except FileNotFoundError:
+    except (FileNotFoundError, RuntimeError):
+        # faiss.read_index raises RuntimeError when the file is missing
         return _empty_result(query, reason="No document indexed yet. Please upload a PDF first.")
 
     # Search FAISS
-    raw_results = search_index(query, index, metadata, top_k=top_k)
+    try:
+        raw_results = search_index(query, index, metadata, top_k=top_k)
+    except RuntimeError as e:
+        # e.g. index built with a different embedding model
+        return _empty_result(query, reason=str(e))
 
     if not raw_results:
         return _empty_result(query, reason="No results found")
@@ -125,6 +131,60 @@ def retrieve(
         "top_score": top_score,
         "source_pages": source_pages,
         "reason": None
+    }
+
+
+# ──────────────────────────────────────────────
+# MULTI-QUERY CONTEXT (broad questions)
+# ──────────────────────────────────────────────
+
+def expand_context(
+    primary: Dict[str, Any],
+    extra_queries: List[str],
+    max_chunks: int = MAX_CONTEXT_CHUNKS,
+    confidence_threshold: float = CONFIDENCE_THRESHOLD,
+) -> Dict[str, Any]:
+    """
+    Widen a successful retrieve() result with passages found by extra
+    search queries (rephrasings of the user's question).
+
+    Broad questions ("what is covered?") match vaguely related text, so the
+    passages that really answer them can rank below the top-K. Searching
+    with a few document-style rephrasings and merging the hits fixes that.
+
+    - Every merged passage must still clear the confidence threshold.
+    - A passage found by several queries keeps its best score.
+    - The result is capped at `max_chunks`, best first, and keeps
+      primary["top_score"] (Gate 1 is always decided on the user's own
+      question, never on a rephrasing).
+    """
+    if not primary.get("found") or not extra_queries:
+        return primary
+
+    index, metadata = get_index()
+    best: Dict[int, Dict[str, Any]] = {
+        r["chunk_index"]: r for r in primary["results"]
+    }
+
+    for q in extra_queries:
+        try:
+            hits = search_index(q, index, metadata, top_k=TOP_K)
+        except RuntimeError:
+            continue
+        for h in hits:
+            if h["score"] < confidence_threshold:
+                continue
+            seen = best.get(h["chunk_index"])
+            if seen is None or h["score"] > seen["score"]:
+                best[h["chunk_index"]] = h
+
+    merged = sorted(best.values(), key=lambda r: r["score"], reverse=True)[:max_chunks]
+
+    return {
+        **primary,
+        "results": merged,
+        "context": _build_context(merged),
+        "source_pages": sorted({r["page_number"] for r in merged}),
     }
 
 

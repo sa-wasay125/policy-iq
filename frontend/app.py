@@ -28,19 +28,28 @@ import streamlit as st
 # CONFIG
 # ──────────────────────────────────────────────
 DEFAULT_API_URL = os.getenv("POLICYIQ_API_URL", "http://127.0.0.1:8000")
-# Mirror of the backend's CONFIDENCE_THRESHOLD, used only to draw the
-# threshold marker on the match meter.
-THRESHOLD_PCT = int(float(os.getenv("CONFIDENCE_THRESHOLD", 0.35)) * 100)
+# Evidence threshold (%) shown in the UI. Replaced on every run by the
+# value the backend reports from /health, so both always agree.
+THRESHOLD_PCT = 45
 REQUEST_TIMEOUT = 120  # seconds — embedding a PDF can take a while
 
 FRONTEND_DIR = Path(__file__).resolve().parent
 FAVICON = FRONTEND_DIR / "assets" / "favicon.png"
 
-SUGGESTED_QUESTIONS = [
+# Tailored questions for the bundled sample policy...
+SAMPLE_DOC = "sample_policy.pdf"
+SAMPLE_QUESTIONS = [
     "What is the grace period for premium payment?",
     "Is ambulance cover included, and up to what limit?",
     "What is the waiting period for pre-existing diseases?",
     "Which treatments are excluded in the first two years?",
+]
+# ...and general ones that work for any uploaded document.
+GENERAL_QUESTIONS = [
+    "What does this document cover?",
+    "What are the costs or amounts mentioned?",
+    "What are the key dates, deadlines or timelines?",
+    "What are the payment terms?",
 ]
 
 st.set_page_config(
@@ -64,13 +73,13 @@ def api_url() -> str:
     return st.session_state.get("api_url", DEFAULT_API_URL).rstrip("/")
 
 
-def check_health() -> bool:
-    """Return True if the backend answers /health."""
+def check_health():
+    """Return the /health payload, or None if the backend is unreachable."""
     try:
         r = requests.get(f"{api_url()}/health", timeout=5)
-        return r.status_code == 200
-    except requests.RequestException:
-        return False
+        return r.json() if r.status_code == 200 else None
+    except (requests.RequestException, ValueError):
+        return None
 
 
 def upload_pdf(file) -> dict:
@@ -119,9 +128,9 @@ def _extract_detail(response) -> str:
 # ──────────────────────────────────────────────
 def _match_tier(pct: int) -> tuple:
     """(label, css class) describing how strong the best retrieval match is."""
-    if pct >= 60:
+    if pct >= 70:
         return "strong", "tier-strong"
-    if pct >= 45:
+    if pct >= 58:
         return "moderate", "tier-moderate"
     if pct >= THRESHOLD_PCT:
         return "weak", "tier-weak"
@@ -234,7 +243,14 @@ with st.sidebar:
     st.html('<div class="brand"><span class="mark">§</span>'
             '<span class="brand-name">PolicyIQ</span></div>')
 
-    healthy = check_health()
+    health = check_health()
+    healthy = health is not None
+    if healthy and "confidence_threshold" in health:
+        THRESHOLD_PCT = round(health["confidence_threshold"] * 100)
+    # The backend is the source of truth for which document is indexed
+    # (survives page refreshes and interrupted uploads).
+    if healthy:
+        st.session_state.doc = health.get("document")
     status_cls = "online" if healthy else "offline"
     status_txt = "Backend online" if healthy else "Backend unreachable"
     st.html(f'<div class="status {status_cls}"><span class="dot"></span>{status_txt}'
@@ -254,7 +270,7 @@ with st.sidebar:
         </div>""")
 
     uploaded = st.file_uploader(
-        "Upload a policy PDF",
+        "Upload a PDF",
         type=["pdf"],
         disabled=not healthy,
         label_visibility="collapsed",
@@ -274,7 +290,7 @@ with st.sidebar:
     st.html(f"""
     <div class="side-section eyebrow">How answers work</div>
     <ol class="how">
-      <li>Your question is matched against every passage of the policy.</li>
+      <li>Your question is matched against every passage of the document.</li>
       <li>If no passage clears the <b>{THRESHOLD_PCT}%</b> evidence threshold, PolicyIQ stops and says so.</li>
       <li>Otherwise the model answers <i>only</i> from those passages and cites their pages.</li>
     </ol>""")
@@ -297,17 +313,27 @@ st.html("""
 <div class="masthead">
   <div class="eyebrow">Policy document Q&amp;A</div>
   <h1>Read the fine print, <em>faster.</em></h1>
-  <p>Ask a question about your policy. Answers are drawn from the document
-  itself and cite the page they came from. If the policy doesn't say,
-  neither will PolicyIQ.</p>
+  <p>Upload a policy, contract or quotation and ask about it. Answers are
+  drawn from the document itself and cite the page they came from. If the
+  document doesn't say, neither will PolicyIQ.</p>
 </div>
 """)
 
+# Read the input first: the box is pinned to the bottom either way, and
+# knowing whether a question was just asked keeps the suggestions from
+# rendering above it.
+prompt = st.chat_input("Ask about cover, costs, dates, terms, exclusions…")
+if st.session_state.pending:
+    prompt, st.session_state.pending = st.session_state.pending, None
+
 # Empty state: suggested questions
-if not st.session_state.messages and not st.session_state.pending:
+if not st.session_state.messages and not prompt:
+    doc = st.session_state.doc
+    use_sample = doc is None or doc["filename"] == SAMPLE_DOC
+    suggestions = SAMPLE_QUESTIONS if use_sample else GENERAL_QUESTIONS
     st.html('<div class="eyebrow suggest-label">Try asking</div>')
     cols = st.columns(2)
-    for i, q in enumerate(SUGGESTED_QUESTIONS):
+    for i, q in enumerate(suggestions):
         if cols[i % 2].button(q, key=f"suggest_{i}", use_container_width=True):
             st.session_state.pending = q
             st.rerun()
@@ -320,18 +346,13 @@ for msg in st.session_state.messages:
         else:
             render_answer(msg["result"])
 
-# Input (typed or queued from a suggestion)
-prompt = st.chat_input("Ask about cover, limits, exclusions, waiting periods…")
-if st.session_state.pending:
-    prompt, st.session_state.pending = st.session_state.pending, None
-
 if prompt:
     st.session_state.messages.append({"role": "user", "content": prompt})
     with st.chat_message("user"):
         render_question(prompt)
 
     with st.chat_message("assistant"):
-        with st.spinner("Searching the policy…"):
+        with st.spinner("Searching the document…"):
             res = ask_question(prompt)
         result = res["data"] if res["ok"] else {
             "answer": "", "found": False, "confidence_pct": 0,

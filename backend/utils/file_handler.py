@@ -6,7 +6,8 @@ Single configuration authority for PolicyIQ.
 Every other module imports its settings from here, so this file:
   - resolves PROJECT_ROOT and loads backend/.env explicitly (cwd-independent)
   - exposes absolute UPLOAD_DIR / FAISS_INDEX_DIR paths
-  - exposes RAG settings (chunk size/overlap, TOP_K, CONFIDENCE_THRESHOLD)
+  - exposes RAG settings (chunk size/overlap, TOP_K, CONFIDENCE_THRESHOLD,
+    EMBEDDING_MODEL)
   - exposes GROQ_API_KEY and GROQ_MODEL
   - repairs a broken SSL_CERT_FILE (conda-on-Windows quirk) before any
     HTTPS client is created
@@ -58,7 +59,13 @@ FAISS_INDEX_DIR = _abs_path(os.getenv("FAISS_INDEX_DIR", "data/faiss_index"))
 CHUNK_SIZE = int(os.getenv("CHUNK_SIZE", 500))
 CHUNK_OVERLAP = int(os.getenv("CHUNK_OVERLAP", 50))
 TOP_K = int(os.getenv("TOP_K", 5))
-CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.35))
+# Upper bound on passages sent to the LLM after query expansion.
+MAX_CONTEXT_CHUNKS = int(os.getenv("MAX_CONTEXT_CHUNKS", 10))
+CONFIDENCE_THRESHOLD = float(os.getenv("CONFIDENCE_THRESHOLD", 0.45))
+
+# Embedding model (sentence-transformers id). The threshold above is
+# calibrated for this model — change both together.
+EMBEDDING_MODEL = os.getenv("EMBEDDING_MODEL", "BAAI/bge-base-en-v1.5")
 
 # API key (secret — lives only in backend/.env, never in git)
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -111,5 +118,6 @@ if __name__ == "__main__":
     print(f"[OK] Chunk size     : {CHUNK_SIZE}")
     print(f"[OK] Top-K          : {TOP_K}")
     print(f"[OK] Confidence     : {CONFIDENCE_THRESHOLD}")
+    print(f"[OK] Embedding model: {EMBEDDING_MODEL}")
     print(f"[OK] Groq model     : {GROQ_MODEL}")
     print(f"[OK] Groq key loaded: {'Yes' if GROQ_API_KEY else 'NO - CHECK backend/.env'}")

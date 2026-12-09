@@ -76,16 +76,26 @@ def load_pdf(file_path: str) -> List[Dict[str, Any]]:
 # STEP 2 — TEXT CLEANER
 # ──────────────────────────────────────────────
 
+# 4+ single letters separated by single spaces, e.g. "Q U O T A T I O N".
+_LETTER_SPACED = re.compile(r"(?<!\S)(?:[A-Za-z] ){3,}[A-Za-z](?!\S)")
+
+
 def clean_text(text: str) -> str:
     """
     Clean raw PDF text:
-    - Remove excessive whitespace and newlines
     - Remove non-printable characters
+    - Re-join letter-spaced headings (common in designed PDFs)
+    - Remove excessive whitespace and newlines
     - Normalize multiple spaces to single space
     - Keep punctuation intact (important for policy docs)
     """
     # Remove non-printable / control characters except newline and tab
     text = re.sub(r"[^\x09\x0A\x20-\x7E\u00A0-\uFFFF]", " ", text)
+
+    # Re-join letter-spaced headings ("S O F T W A R E" -> "SOFTWARE").
+    # Runs before whitespace is collapsed: inside such headings letters are
+    # single-spaced, while the words are separated by wider gaps.
+    text = _LETTER_SPACED.sub(lambda m: m.group(0).replace(" ", ""), text)
 
     # Replace multiple newlines with a single space
     text = re.sub(r"\n+", " ", text)
@@ -136,11 +146,14 @@ def chunk_documents(pages: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
         raw_chunks = splitter.split_text(page["text"])
 
         for local_i, chunk_text in enumerate(raw_chunks):
-            if not chunk_text.strip():
+            # The ". " separator stays attached to the start of the next
+            # chunk; strip that leftover punctuation.
+            chunk_text = chunk_text.strip().lstrip(".,;: ")
+            if not chunk_text:
                 continue  # skip blank chunks
 
             all_chunks.append({
-                "text": chunk_text.strip(),
+                "text": chunk_text,
                 "source": page["source"],
                 "page_number": page["page_number"],
                 "chunk_index": global_chunk_index,

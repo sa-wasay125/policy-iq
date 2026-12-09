@@ -33,13 +33,12 @@ from pydantic import BaseModel
 
 from backend.rag_pipeline import process_pdf
 from backend.embedder import process_and_index
-from backend.retriever import reload_index
+from backend.retriever import reload_index, get_index
 from backend.answer_engine import generate_answer
 from backend.utils.file_handler import (
     save_uploaded_file,
-    file_exists,
-    UPLOAD_DIR,
-    FAISS_INDEX_DIR
+    CONFIDENCE_THRESHOLD,
+    EMBEDDING_MODEL,
 )
 
 # Config (.env, paths, keys) is loaded by backend.utils.file_handler on import.
@@ -97,6 +96,9 @@ class UploadResponse(BaseModel):
 class HealthResponse(BaseModel):
     status: str
     version: str
+    confidence_threshold: float
+    embedding_model: str
+    document: dict | None = None
 
 
 # ──────────────────────────────────────────────
@@ -107,16 +109,31 @@ class HealthResponse(BaseModel):
 def health_check():
     """
     Health check endpoint.
-    Call this to verify the API is running.
+    Also reports the active confidence threshold and embedding model, so
+    the UI can display the same threshold the backend enforces.
     """
     return {
         "status": "ok",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "confidence_threshold": CONFIDENCE_THRESHOLD,
+        "embedding_model": EMBEDDING_MODEL,
+        "document": _indexed_document(),
     }
 
 
+def _indexed_document():
+    """Filename and chunk count of the currently indexed PDF, or None."""
+    try:
+        _, metadata = get_index()
+    except Exception:
+        return None
+    if not metadata:
+        return None
+    return {"filename": metadata[0]["source"], "chunks": len(metadata)}
+
+
 @app.post("/upload", response_model=UploadResponse)
-async def upload_pdf(file: UploadFile = File(...)):
+def upload_pdf(file: UploadFile = File(...)):
     """
     Upload a PDF file and build the FAISS index.
 
@@ -130,6 +147,9 @@ async def upload_pdf(file: UploadFile = File(...)):
 
     This endpoint is called once per document.
     After upload, use /query to ask questions.
+
+    Deliberately a plain (non-async) endpoint: FastAPI runs it in a worker
+    thread, so CPU-heavy embedding doesn't block /health or /query.
     """
 
     # Validate file type
@@ -140,7 +160,7 @@ async def upload_pdf(file: UploadFile = File(...)):
         )
 
     # Read file bytes
-    file_bytes = await file.read()
+    file_bytes = file.file.read()
 
     if len(file_bytes) == 0:
         raise HTTPException(
